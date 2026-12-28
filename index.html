@@ -60,7 +60,7 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
   </div>
   <div class="row chips" id="chips"></div>
   <div class="row" style="margin-top:14px">
-    <label class="btn" for="ref">Analyze a recording</label><input id="ref" type="file" accept="audio/*">
+    <label class="btn primary" for="ref">Analyze a recording</label><input id="ref" type="file" accept="audio/*">
     <span style="color:var(--dim);font-size:13px;flex:1 1 260px">Upload a clip of the guitar sound you want to copy. The pedals and the LT25 preset are set from what it hears.</span>
   </div>
   <p id="tone" aria-live="polite"><b>Clean start</b> Only the cab is on. Type a tone above or flip pedals yourself.</p>
@@ -87,7 +87,7 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
 <section class="card" aria-labelledby="h-src">
   <h2 id="h-src">3. Guitar signal</h2>
   <div class="row">
-    <label class="btn" for="file">Upload my guitar</label><input id="file" type="file" accept="audio/*">
+    <label class="btn" for="file">Upload dry guitar to play</label><input id="file" type="file" accept="audio/*">
     <button class="btn" id="demo" type="button">Use demo riff</button>
     <button class="btn" id="live" type="button" aria-pressed="false">Live input</button>
     <span id="srcName">Demo riff (synthesized plucked guitar)</span>
@@ -99,7 +99,7 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
     <button class="btn" id="export" type="button">Export MP3</button>
     <button class="btn" id="reset" type="button">Reset pedals</button>
   </div>
-  <p id="status" aria-live="polite">Drop a dry guitar recording anywhere on the page to play it through the pedals.</p>
+  <p id="status" aria-live="polite">Drop a recording anywhere on the page to analyze its tone and get settings.</p>
   <audio id="result" controls hidden></audio>
 </section>
 
@@ -399,7 +399,7 @@ function analyze(b){const sr=b.sampleRate,n=Math.min(b.length,sr*45),C=b.numberO
 async function analyzeFile(f){if(!f)return;say('Analyzing '+f.name+'…');
  try{ensureCtx();const r=analyze(await ctx.decodeAudioData(await f.arrayBuffer()));
   if(!r)say('That clip is too quiet or too short to analyze. Use at least 2 seconds of guitar.');
-  else{P=r.P;ampHint=null;syncUI();changed();setTone('Matched: '+f.name.slice(0,30),'Heard '+r.heard.join(', ')+'. This is an estimate from loudness and frequency balance. Delay and chorus are not detected, so add them by ear.');say('Analysis done. Press Play to hear these settings on the guitar signal.')}}
+  else{P=r.P;ampHint=null;syncUI();changed();setTone('Matched: '+f.name.slice(0,30),'Heard '+r.heard.join(', ')+'. This is an estimate from loudness and frequency balance. Delay and chorus are not detected, so add them by ear.');say('Analysis done. The pedals and the Mustang LT25 preset now show the estimated settings. Press Play to hear them on the guitar signal.');$('h-lt').scrollIntoView({block:'center'})}}
  catch(e){say('That file could not be read as audio. Try an MP3 or WAV file.')}
  $('ref').value=''}
 
@@ -415,7 +415,7 @@ function start(saved){buildBoard();
  $('reset').onclick=()=>{P=BASE();ampHint=null;syncUI();changed();setTone('Clean start','Only the cab is on. Type a tone above or flip pedals yourself.')};
  $('demo').onclick=()=>{stop();buffer=demoRiff();$('srcName').textContent='Demo riff (synthesized plucked guitar)';draw()};
  $('file').onchange=e=>loadFile(e.target.files[0]);$('ref').onchange=e=>analyzeFile(e.target.files[0]);
- addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
+ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();analyzeFile(e.dataTransfer.files[0])});
  addEventListener('resize',()=>{if(!active())draw()});
  const cl=window.claude;
  if(cl&&cl.use){cl.use('downloads').then(d=>downloads=d).catch(()=>{});cl.use('sample').then(s=>sample=s).catch(()=>{})}
