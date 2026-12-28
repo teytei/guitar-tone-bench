@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guitar tone bench</title>
+<meta name="claude:search" content="A guitar effects generator styled as a pedalboard. Describe a tone in words or upload a guitar recording, and it sets up compressor, drive, EQ, cab, chorus, tremolo, delay and reverb pedals that you can tweak, audition and export as an MP3 file. Also known as a virtual pedalboard, amp simulator or multi-effects processor. It also translates each tone into a Fender Mustang LT25 preset: amp model, knob values and one effect per slot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: one dark world, a pedalboard on a stage floor. Controls on top, signal chain left to right, each pedal its own enamel colour. */
+:root{color-scheme:dark;--floor:#15161a;--panel:#1f2127;--line:#33363f;--ink:#ecebe6;--dim:#9a9ca6;--amber:#ffb23e;--led:#ff4b3a;
+--display:"Chakra Petch","Arial Narrow",sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--floor);color:var(--ink);font:400 15px/1.5 var(--body)}
+main{max-width:1120px;margin:0 auto;padding:28px 16px 48px;display:flex;flex-direction:column;gap:20px}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header h1{font:700 30px/1.1 var(--display);letter-spacing:.02em;margin:0;text-transform:uppercase}
+header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
+</style>
+<header>
+  <h1>Guitar tone bench</h1>
+  <p>Describe the sound you want or load a guitar recording. The pedals set themselves, you fine-tune by ear, then export the result.</p>
+</header>
+
+<style>
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font:700 13px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{background:#2b2e36;border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--dim)}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#1a1205;font-weight:600}
+.btn[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+.btn:disabled{opacity:.5;cursor:default}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#srcName{color:var(--dim);min-width:0;overflow-wrap:anywhere}
+#prompt{flex:1 1 320px;min-width:0;background:#14151a;border:1px solid var(--line);border-radius:8px;padding:10px 12px;resize:vertical;min-height:44px}
+.chips{margin-top:10px}
+.chip{background:none;border:1px solid var(--line);border-radius:999px;padding:4px 12px;cursor:pointer;color:var(--dim);font-size:13px}
+.chip:hover{color:var(--ink);border-color:var(--dim)}
+#tone{margin:12px 0 0;min-height:1.5em}
+#tone b{font-family:var(--display);color:var(--amber);letter-spacing:.04em}
+#scope{display:block;width:100%;height:90px;background:#101115;border-radius:8px;margin-top:12px}
+#status{color:var(--dim);margin:10px 0 0;min-height:1.5em}
+#result{width:100%;margin-top:10px}
+</style>
+<section class="card" aria-labelledby="h-tone">
+  <h2 id="h-tone">1. Describe the tone</h2>
+  <div class="row">
+    <textarea id="prompt" rows="1" placeholder="e.g. warm blues lead with a little slapback echo" aria-label="Tone description"></textarea>
+    <button class="btn primary" id="gen" type="button">Generate effects</button>
+  </div>
+  <div class="row chips" id="chips"></div>
+  <p id="tone" aria-live="polite"><b>Clean start</b> Only the cab is on. Type a tone above or flip pedals yourself.</p>
+</section>
+
+<style>
+#lt{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.slot{background:#0d0e11;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0}
+.slot small{display:block;font:700 11px var(--display);letter-spacing:.14em;color:var(--dim)}
+.slot strong{display:block;font:700 18px/1.2 var(--display);color:var(--amber);margin:2px 0 6px;overflow-wrap:anywhere}
+.slot.none strong{color:var(--dim)}
+.slot ul{list-style:none;margin:0;padding:0;font-size:13px;font-variant-numeric:tabular-nums}
+#ltNotes{margin:10px 0 0;color:var(--amber);font-size:13px}
+.fine{margin:10px 0 0;color:var(--dim);font-size:13px;max-width:80ch}
+</style>
+<section class="card" aria-labelledby="h-lt">
+  <h2 id="h-lt">2. Dial it in on your Mustang LT25</h2>
+  <div id="lt"></div>
+  <p id="ltNotes" aria-live="polite"></p>
+  <div class="row" style="margin-top:10px"><button class="btn" id="ltCopy" type="button">Copy preset</button></div>
+  <p class="fine">A starting point built from the pedals below, using the LT25's own amp and effect models in its signal order. The amp holds one effect per slot. Knob values are on the amp's 1 to 10 scale; fine-tune by ear. If you record the LT25 over USB, its amp sound is already in the signal, so switch Drive and Amp cab off here.</p>
+</section>
+
+<section class="card" aria-labelledby="h-src">
+  <h2 id="h-src">3. Guitar signal</h2>
+  <div class="row">
+    <label class="btn" for="file">Upload audio</label><input id="file" type="file" accept="audio/*">
+    <button class="btn" id="demo" type="button">Use demo riff</button>
+    <button class="btn" id="live" type="button" aria-pressed="false">Live input</button>
+    <span id="srcName">Demo riff (synthesized plucked guitar)</span>
+  </div>
+  <canvas id="scope" aria-hidden="true"></canvas>
+  <div class="row" style="margin-top:12px">
+    <button class="btn primary" id="play" type="button">Play</button>
+    <button class="btn" id="bypass" type="button" aria-pressed="false">Bypass effects</button>
+    <button class="btn" id="export" type="button">Export MP3</button>
+    <button class="btn" id="reset" type="button">Reset pedals</button>
+  </div>
+  <p id="status" aria-live="polite">Drop an audio file anywhere on the page to load it.</p>
+  <audio id="result" controls hidden></audio>
+</section>
+
+<style>
+#board{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.pedal{--c:#888;background:var(--c);color:#14110c;border-radius:12px;padding:14px 14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 0 0 2px #0003,0 6px 0 #0006;transition:filter .15s}
+.pedal.off{filter:saturate(.35) brightness(.72)}
+.pedal h3{font:700 17px var(--display);letter-spacing:.08em;text-transform:uppercase;margin:0;display:flex;justify-content:space-between;align-items:center}
+.led{width:10px;height:10px;border-radius:50%;background:#3a1512;box-shadow:inset 0 0 0 1px #0006}
+.pedal:not(.off) .led{background:var(--led);box-shadow:0 0 8px var(--led)}
+.ctl{display:grid;grid-template-columns:64px 1fr 58px;gap:8px;align-items:center;font-size:13px;font-weight:500}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums}
+.ctl input[type=range]{width:100%;accent-color:#14110c;min-width:0}
+.ctl select{grid-column:2/4;background:#0002;border:1px solid #0005;border-radius:6px;padding:4px 6px;color:#14110c}
+.sw{margin-top:auto;align-self:center;background:#d9d9d6;border:2px solid #0008;border-radius:8px;padding:6px 22px;cursor:pointer;font:700 12px var(--display);letter-spacing:.1em;color:#14110c}
+.sw:focus-visible{outline-color:#14110c}
+</style>
+<section aria-labelledby="h-board">
+  <h2 id="h-board" style="font:700 13px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 10px">4. Signal chain, left to right</h2>
+  <div id="board"></div>
+</section>
+
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const pct=v=>Math.round(v*100)+'%',db=v=>(v>0?'+':'')+v+' dB',hz=v=>(+v).toFixed(1)+' Hz',ms=v=>Math.round(v)+' ms';
+const TYPES=['overdrive','distortion','fuzz'];
+const DEFS=[
+ {id:'comp',name:'Compressor',c:'#c9cdd3',ctl:[['amount','Sustain',0,1,.01,pct]]},
+ {id:'drive',name:'Drive',c:'#f2a33a',ctl:[['gain','Gain',0,1,.01,pct],['tone','Tone',0,1,.01,pct],['level','Level',0,1,.01,pct]]},
+ {id:'eq',name:'EQ',c:'#8fb7c9',ctl:[['bass','Bass',-12,12,1,db],['mid','Mid',-12,12,1,db],['treble','Treble',-12,12,1,db]]},
+ {id:'cab',name:'Amp cab',c:'#b79f7e',ctl:[['bright','Bright',0,1,.01,pct]]},
+ {id:'chorus',name:'Chorus',c:'#6fc3b2',ctl:[['rate','Rate',.1,5,.1,hz],['depth','Depth',0,1,.01,pct],['mix','Mix',0,1,.01,pct]]},
+ {id:'trem',name:'Tremolo',c:'#d98a7a',ctl:[['rate','Rate',1,12,.1,hz],['depth','Depth',0,1,.01,pct]]},
+ {id:'delay',name:'Delay',c:'#9aa0e6',ctl:[['time','Time',40,900,5,ms],['feedback','Repeats',0,.9,.01,pct],['mix','Mix',0,1,.01,pct]]},
+ {id:'reverb',name:'Reverb',c:'#c7a6dc',ctl:[['size','Size',0,1,.01,pct],['mix','Mix',0,1,.01,pct]]}
+];
+const BASE=()=>({comp:{on:false,amount:.4},drive:{on:false,type:'overdrive',gain:.4,tone:.6,level:.7},eq:{on:false,bass:0,mid:0,treble:0},cab:{on:true,bright:.5},chorus:{on:false,rate:.8,depth:.4,mix:.5},trem:{on:false,rate:5,depth:.6},delay:{on:false,time:380,feedback:.35,mix:.3},reverb:{on:false,size:.4,mix:.25}});
+let P=BASE();
+const say=t=>{$('status').textContent=t};
+const setTone=(name,note)=>{const el=$('tone');el.textContent='';const b=document.createElement('b');b.textContent=name;el.append(b,' '+note)};
+
+/* ---------- pedal UI ---------- */
+function buildBoard(){
+ const board=$('board');
+ for(const d of DEFS){
+  const s=document.createElement('section');s.className='pedal';s.id='pedal-'+d.id;s.style.setProperty('--c',d.c);
+  const h=document.createElement('h3');h.append(d.name);const led=document.createElement('span');led.className='led';h.append(led);s.append(h);
+  if(d.id==='drive'){const r=document.createElement('div');r.className='ctl';const l=document.createElement('label');l.htmlFor='drive-type';l.textContent='Type';
+   const sel=document.createElement('select');sel.id='drive-type';for(const t of TYPES){const o=document.createElement('option');o.value=t;o.textContent=t[0].toUpperCase()+t.slice(1);sel.append(o)}
+   sel.onchange=()=>{P.drive.type=sel.value;ampHint=null;changed()};r.append(l,sel);s.append(r)}
+  for(const [k,label,min,max,step,fmt] of d.ctl){
+   const r=document.createElement('div');r.className='ctl';const id=d.id+'-'+k;
+   const l=document.createElement('label');l.htmlFor=id;l.textContent=label;
+   const i=document.createElement('input');i.type='range';i.id=id;i.min=min;i.max=max;i.step=step;
+   const o=document.createElement('output');o.id=id+'-out';
+   i.oninput=()=>{P[d.id][k]=+i.value;o.textContent=fmt(+i.value);if(d.id==='drive')ampHint=null;changed()};
+   r.append(l,i,o);s.append(r)}
+  const sw=document.createElement('button');sw.type='button';sw.className='sw';sw.id='sw-'+d.id;
+  sw.onclick=()=>{P[d.id].on=!P[d.id].on;if(d.id==='drive')ampHint=null;syncUI();changed()};s.append(sw);board.append(s)}
+}
+function syncUI(){
+ for(const d of DEFS){const p=P[d.id];$('pedal-'+d.id).classList.toggle('off',!p.on);
+  const sw=$('sw-'+d.id);sw.textContent=p.on?'ON':'OFF';sw.setAttribute('aria-pressed',p.on);sw.setAttribute('aria-label',d.name+(p.on?' on':' off'));
+  for(const [k,,,,,fmt] of d.ctl){$(d.id+'-'+k).value=p[k];$(d.id+'-'+k+'-out').textContent=fmt(p[k])}}
+ $('drive-type').value=P.drive.type;
+}
+function changed(){if(chain)chain.apply(P);renderLT()}
+
+/* ---------- Fender Mustang LT25 preset (model names from the LT25 owner's manual) ---------- */
+const AMPS=['50S TWIN','60S UK CLN','70S ROCK','70S UK CLN','80S ROCK','90S ROCK','BASSMAN','BURN','CHAMP','DELUXE CLN','DELUXE DIRT','DOOM METAL','EXCELSIOR','ALT METAL','METAL 2000','PRINCETON','SMALLTONE','SUPER CLEAN','SUPER HEAVY','TWIN CLEAN'];
+let ampHint=null;
+const k10=v=>(Math.round(Math.max(1,Math.min(10,v))*2)/2).toFixed(1),lvl=(v,a)=>a[v<.34?0:v<.67?1:2];
+function lt25(p){const d=p.drive,g=d.on?d.gain:0,e=p.eq,notes=[];let amp,stomp='NONE',stompSet=[];
+ if(!d.on)amp=(p.cab.bright>.65||(e.on&&e.treble>2))?'TWIN CLEAN':'DELUXE CLN';
+ else if(d.type==='fuzz'){amp='DELUXE DIRT';stomp=g<.7?'FUZZ':'BIG FUZZ';stompSet=['Fuzz amount: '+lvl(g,['low','medium','high'])]}
+ else if(d.type==='overdrive'){amp=g<.5?'BASSMAN':'70S ROCK';if(g>.35&&g<.5){stomp='BLUES DRIVE';stompSet=['Drive: low, as a boost']}}
+ else{amp=g<.5?'70S ROCK':g<.8?'80S ROCK':'METAL 2000';if(g>=.8){stomp='METAL GATE';stompSet=['Cuts hiss between notes']}}
+ if(ampHint)amp=ampHint;
+ if(p.comp.on){if(stomp==='NONE'){stomp=p.comp.amount<.6?'COMPRESSOR':'SUSTAIN';stompSet=['Amount: '+lvl(p.comp.amount,['light','medium','strong'])]}else notes.push('Compressor left out: the STOMP slot is taken by '+stomp+'.')}
+ const q=k=>e.on?e[k]/12*4:0;
+ const ampSet=[['Gain',d.on?3+g*6.5:3],['Volume',d.on?3+d.level*4:5.5],['Treble',5+q('treble')+(p.cab.bright-.5)*2],['Middle',5+q('mid')],['Bass',5+q('bass')]].map(([n,v])=>n+' '+k10(v));
+ let mod='NONE',modSet=[];
+ if(p.chorus.on){mod='CHORUS';modSet=['Speed: '+lvl(p.chorus.rate/5,['slow','medium','fast']),'Depth: '+lvl(p.chorus.depth,['light','medium','deep']),'Mix: about '+k10(p.chorus.mix*10)];if(p.trem.on)notes.push('Tremolo left out: the MOD slot is taken by CHORUS.')}
+ else if(p.trem.on){mod='TREMOLO';modSet=['Speed: '+lvl((p.trem.rate-1)/11,['slow','medium','fast']),'Depth: '+lvl(p.trem.depth,['light','medium','deep'])]}
+ let delay='NONE',delaySet=[];
+ if(p.delay.on){delay=p.delay.time<180?'ECHO':'DELAY';delaySet=['Time: about '+Math.round(p.delay.time)+' ms (TAP button)','Repeats: '+lvl(p.delay.feedback/.9,['few','some','many']),'Mix: about '+k10(p.delay.mix*10)]}
+ let rev='NONE',revSet=[];
+ if(p.reverb.on){const z=p.reverb.size;rev=z<.3?'SMALL ROOM':z<.55?'SPRING 65':z<.75?'PLATE':z<.9?'LARGE HALL':'ARENA';revSet=['Decay '+k10(z*10),'Level '+k10(p.reverb.mix*10)]}
+ return{slots:[['STOMP',stomp,stompSet],['MOD',mod,modSet],['AMPLIFIER',amp,ampSet],['DELAY',delay,delaySet],['REV',rev,revSet]],notes}}
+function renderLT(){const r=lt25(P),box=$('lt');box.textContent='';
+ for(const [cat,model,set] of r.slots){const d=document.createElement('div');d.className='slot'+(model==='NONE'?' none':'');
+  const a=document.createElement('small');a.textContent=cat;const b=document.createElement('strong');b.textContent=model;const ul=document.createElement('ul');
+  for(const t of set){const li=document.createElement('li');li.textContent=t;ul.append(li)}d.append(a,b,ul);box.append(d)}
+ $('ltNotes').textContent=r.notes.join(' ')}
+function ltText(){const r=lt25(P);return 'Mustang LT25 preset\n'+r.slots.map(([c,m,s])=>c+': '+m+(s.length?' ('+s.join(', ')+')':'')).join('\n')+(r.notes.length?'\n'+r.notes.join(' '):'')}
+
+/* ---------- effect chain (used live and for export) ---------- */
+function driveCurve(type,g){const n=4096,c=new Float32Array(n),k=1+g*g*90;
+ for(let i=0;i<n;i++){const x=i/(n-1)*2-1;
+  c[i]=type==='fuzz'?Math.max(-.75,Math.min(1,x*k*4)):type==='distortion'?Math.sign(x)*(1-Math.exp(-Math.abs(x)*k*2.2)):Math.tanh(x*k*(x>0?1:.8))}
+ return c}
+function impulse(ctx,size){const sr=ctx.sampleRate,len=Math.floor(sr*(.4+size*4)),b=ctx.createBuffer(2,len,sr);
+ for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let lp=0;for(let i=0;i<len;i++){const t=i/len;lp+=((Math.random()*2-1)-lp)*(.55-.35*t);d[i]=lp*Math.pow(1-t,2.6)}}
+ return b}
+function buildChain(ctx,live){
+ const G=v=>{const g=ctx.createGain();if(v!=null)g.gain.value=v;return g};
+ const F=(type,f,q)=>{const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;if(q)b.Q.value=q;return b};
+ const set=(prm,v)=>{if(live)prm.setTargetAtTime(v,ctx.currentTime,.02);else prm.value=v};
+ const input=G(),output=G(.9);
+ const comp=ctx.createDynamicsCompressor(),make=G();comp.knee.value=12;comp.attack.value=.005;comp.release.value=.15;
+ const shaper=ctx.createWaveShaper(),dTone=F('lowpass',20000),dLevel=G();shaper.oversample='4x';
+ const lo=F('lowshelf',120),mid=F('peaking',750,.9),hi=F('highshelf',3200);
+ const cabHp=F('highpass',10),cabLp=F('lowpass',20000,.7);
+ const chIn=G(),chDelay=ctx.createDelay(.1),chWet=G(0),chOut=G(),chLfo=ctx.createOscillator(),chAmt=G(0);chDelay.delayTime.value=.018;
+ const tG=G(),tLfo=ctx.createOscillator(),tAmt=G(0);
+ const dIn=G(),dDelay=ctx.createDelay(1.5),dFb=G(0),dLp=F('lowpass',3500),dWet=G(0),dOut=G();
+ const rIn=G(),conv=ctx.createConvolver(),rWet=G(0),rDry=G(),rOut=G();
+ [input,comp,make,shaper,dTone,dLevel,lo,mid,hi,cabHp,cabLp,chIn].reduce((a,b)=>(a.connect(b),b));
+ chIn.connect(chOut);chIn.connect(chDelay).connect(chWet).connect(chOut);chLfo.connect(chAmt).connect(chDelay.delayTime);
+ chOut.connect(tG);tLfo.connect(tAmt).connect(tG.gain);
+ tG.connect(dIn);dIn.connect(dOut);dIn.connect(dDelay).connect(dWet).connect(dOut);dDelay.connect(dLp).connect(dFb).connect(dDelay);
+ dOut.connect(rIn);rIn.connect(rDry).connect(rOut);rIn.connect(conv).connect(rWet).connect(rOut);rOut.connect(output);
+ chLfo.start();tLfo.start();
+ let curveKey='',irKey='';
+ function apply(p){
+  const c=p.comp,a=c.on?c.amount:0;set(comp.threshold,c.on?-8-32*a:0);set(comp.ratio,c.on?2+10*a:1);set(make.gain,1+a*1.2);
+  const d=p.drive,key=d.on?d.type+d.gain:'off';
+  if(key!==curveKey){curveKey=key;shaper.curve=d.on?driveCurve(d.type,d.gain):null}
+  set(dTone.frequency,d.on?700+d.tone*d.tone*7300:20000);set(dLevel.gain,d.on?d.level*1.3*(1-.6*d.gain):1);
+  const e=p.eq;set(lo.gain,e.on?e.bass:0);set(mid.gain,e.on?e.mid:0);set(hi.gain,e.on?e.treble:0);
+  set(cabHp.frequency,p.cab.on?85:10);set(cabLp.frequency,p.cab.on?2500+p.cab.bright*4500:20000);
+  const ch=p.chorus;set(chLfo.frequency,ch.rate);set(chAmt.gain,ch.on?ch.depth*.006:0);set(chWet.gain,ch.on?ch.mix:0);
+  const t=p.trem,td=t.on?t.depth:0;set(tLfo.frequency,t.rate);set(tG.gain,1-td/2);set(tAmt.gain,td/2);
+  const dl=p.delay;set(dDelay.delayTime,dl.time/1000);set(dFb.gain,dl.on?dl.feedback:0);set(dWet.gain,dl.on?dl.mix:0);
+  const r=p.reverb,rk=r.on?r.size.toFixed(2):irKey;
+  if(r.on&&rk!==irKey){irKey=rk;conv.buffer=impulse(ctx,r.size)}
+  set(rWet.gain,r.on?r.mix*1.2:0);set(rDry.gain,r.on?1-r.mix*.5:1);
+ }
+ return{input,output,apply}}
+
+/* ---------- sources and playback ---------- */
+let ctx,chain,srcBus,dryG,wetG,an,td,player=null,liveNode=null,liveStream=null,buffer=null,bypass=false,raf=0;
+function demoRiff(){const sr=44100,len=sr*5,out=new Float32Array(len);
+ const N=[[82.41,0],[82.41,.25],[98,.5],[82.41,.75],[110,1],[82.41,1.25],[123.47,1.5],[110,1.75],[98,2],[82.41,2.25],[146.83,2.5],[164.81,2.75],[82.41,3],[123.47,3.02],[164.81,3.04],[196,3.06]];
+ for(const [f,t] of N){const period=Math.round(sr/f),buf=new Float32Array(period);for(let i=0;i<period;i++)buf[i]=Math.random()*2-1;
+  const start=Math.floor(t*sr),dur=Math.floor((t>=3?1.9:.6)*sr);let prev=0;
+  for(let i=0;i<dur&&start+i<len;i++){const j=i%period,v=buf[j];buf[j]=(v+prev)*.498;prev=v;out[start+i]+=v*Math.min(1,(dur-i)/2000)}}
+ let mx=0;for(const v of out)mx=Math.max(mx,Math.abs(v));for(let i=0;i<len;i++)out[i]*=.5/mx;
+ const b=new AudioBuffer({length:len,sampleRate:sr,numberOfChannels:1});b.copyToChannel(out,0);return b}
+function ensureCtx(){if(ctx)return;ctx=new (window.AudioContext||window.webkitAudioContext)();
+ srcBus=ctx.createGain();dryG=ctx.createGain();wetG=ctx.createGain();an=ctx.createAnalyser();an.fftSize=2048;td=new Float32Array(an.fftSize);
+ chain=buildChain(ctx,true);srcBus.connect(chain.input);chain.output.connect(wetG).connect(an);srcBus.connect(dryG).connect(an);an.connect(ctx.destination);
+ setBypass(bypass);chain.apply(P)}
+function setBypass(b){bypass=b;$('bypass').setAttribute('aria-pressed',b);if(ctx){wetG.gain.value=b?0:1;dryG.gain.value=b?1:0}}
+const active=()=>!!(player||liveNode);
+function stop(){if(player){player.onended=null;try{player.stop()}catch(e){}player.disconnect();player=null}$('play').textContent='Play';draw()}
+async function play(){if(player)return stop();ensureCtx();await ctx.resume();
+ player=ctx.createBufferSource();player.buffer=buffer;player.loop=true;player.connect(srcBus);player.start();$('play').textContent='Stop';say('Playing on loop. Move any control to hear it change.');draw()}
+function stopLive(){if(liveStream)liveStream.getTracks().forEach(t=>t.stop());if(liveNode)liveNode.disconnect();liveNode=liveStream=null;$('live').setAttribute('aria-pressed',false);$('live').textContent='Live input';draw()}
+async function toggleLive(){if(liveNode){stopLive();say('Live input stopped.');return}
+ try{ensureCtx();await ctx.resume();
+  liveStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  liveNode=ctx.createMediaStreamSource(liveStream);liveNode.connect(srcBus);$('live').setAttribute('aria-pressed',true);$('live').textContent='Stop live input';
+  say('Live input is on. Use headphones to avoid feedback.');draw()}
+ catch(e){stopLive();say('Live input is not available in this view. Upload a recording instead.')}}
+async function loadFile(f){if(!f)return;say('Loading '+f.name+'…');
+ try{ensureCtx();const b=await ctx.decodeAudioData(await f.arrayBuffer());stop();buffer=b;$('srcName').textContent=f.name+' ('+b.duration.toFixed(1)+' s)';say('Loaded. Press Play to hear it through the pedals.');draw()}
+ catch(e){say('That file could not be read as audio. Try an MP3 or WAV file.')}}
+function draw(){cancelAnimationFrame(raf);const c=$('scope'),r=devicePixelRatio||1,w=c.width=c.clientWidth*r,h=c.height=c.clientHeight*r,g=c.getContext('2d');
+ g.strokeStyle='#ffb23e';g.lineWidth=1.5*r;g.beginPath();
+ if(active()){an.getFloatTimeDomainData(td);for(let i=0;i<td.length;i++){const x=i/td.length*w,y=h/2-td[i]*h*.48;i?g.lineTo(x,y):g.moveTo(x,y)}}
+ else if(buffer){const d=buffer.getChannelData(0),step=d.length/w;for(let x=0;x<w;x+=r){let mx=.004;const s=Math.floor(x*step);for(let j=0;j<step*r;j+=16)mx=Math.max(mx,Math.abs(d[s+j]||0));g.moveTo(x,h/2-mx*h*.9);g.lineTo(x,h/2+mx*h*.9)}}
+ g.stroke();if(active())raf=requestAnimationFrame(draw)}
+
+/* ---------- export ---------- */
+function wav(b){const ch=b.numberOfChannels,n=b.length,v=new DataView(new ArrayBuffer(44+n*ch*2)),W=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ W(0,'RIFF');v.setUint32(4,36+n*ch*2,true);W(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,b.sampleRate,true);
+ v.setUint32(28,b.sampleRate*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);W(36,'data');v.setUint32(40,n*ch*2,true);
+ const d=[];for(let c=0;c<ch;c++)d.push(b.getChannelData(c));let o=44;
+ for(let i=0;i<n;i++)for(let c=0;c<ch;c++){const s=Math.max(-1,Math.min(1,d[c][i]));v.setInt16(o,s<0?s*32768:s*32767,true);o+=2}
+ return new Blob([v],{type:'audio/wav'})}
+function mp3(b){const i16=f=>{const o=new Int16Array(f.length);for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));o[i]=s<0?s*32768:s*32767}return o};
+ const l=i16(b.getChannelData(0)),r=i16(b.getChannelData(b.numberOfChannels>1?1:0)),enc=new lamejs.Mp3Encoder(2,b.sampleRate,192),parts=[];
+ for(let i=0;i<l.length;i+=1152){const d=enc.encodeBuffer(l.subarray(i,i+1152),r.subarray(i,i+1152));if(d.length)parts.push(new Uint8Array(d))}
+ const e=enc.flush();if(e.length)parts.push(new Uint8Array(e));return new Blob(parts,{type:'audio/mpeg'})}
+/* fallback when the MP3 encoder did not load: the WAV inside an uncompressed zip */
+function zipOne(name,u8){const T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c}
+ let crc=-1;for(let i=0;i<u8.length;i++)crc=T[(crc^u8[i])&255]^(crc>>>8);crc=(crc^-1)>>>0;
+ const nm=new TextEncoder().encode(name),h=(sig,extra)=>{const v=new DataView(new ArrayBuffer(extra?46:30));let o=0;v.setUint32(o,sig,true);o+=4;if(extra){v.setUint16(o,20,true);o+=2}
+  v.setUint16(o,20,true);o+=2;v.setUint16(o,0,true);o+=2;v.setUint16(o,0,true);o+=2;v.setUint32(o,0x00210000,true);o+=4;v.setUint32(o,crc,true);o+=4;v.setUint32(o,u8.length,true);o+=4;v.setUint32(o,u8.length,true);o+=4;v.setUint16(o,nm.length,true);return v};
+ const loc=h(0x04034b50,false),cen=h(0x02014b50,true),end=new DataView(new ArrayBuffer(22));
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,1,true);end.setUint16(10,1,true);end.setUint32(12,46+nm.length,true);end.setUint32(16,30+nm.length+u8.length,true);
+ return new Blob([loc,nm,u8,cen,nm,end],{type:'application/zip'})}
+let downloads=null;
+async function exportWav(){const btn=$('export');btn.disabled=true;say('Rendering…');
+ try{const sr=buffer.sampleRate,tail=(P.delay.on||P.reverb.on)?3:.3,off=new OfflineAudioContext(2,Math.ceil((buffer.duration+tail)*sr),sr);
+  const ch=buildChain(off,false);ch.apply(P);const s=off.createBufferSource();s.buffer=buffer;s.connect(ch.input);ch.output.connect(off.destination);s.start();
+  const out=await off.startRendering(),blob=wav(out);const a=$('result');a.src=URL.createObjectURL(blob);a.hidden=false;
+  let file,fname='guitar-tone.mp3';try{file=mp3(out)}catch(e){file=zipOne('guitar-tone.wav',new Uint8Array(await blob.arrayBuffer()));fname='guitar-tone.zip'}
+  if(downloads){try{await downloads.save({filename:fname,data:file});say('Rendered. Saved as '+fname+' if you confirmed the download.')}
+   catch(e){say('Rendered, but the download was not saved. You can still listen to it below.')}}
+  else{const l=document.createElement('a');l.href=URL.createObjectURL(file);l.download=fname;document.body.append(l);l.click();l.remove();say('Rendered as '+fname+'. Check your downloads, or listen to it in the player below.')}}
+ catch(e){say('Rendering failed. Try a shorter recording.')}
+ btn.disabled=false}
+
+/* ---------- prompt to settings ---------- */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function sanitize(j){const out=JSON.parse(JSON.stringify(P));
+ for(const d of DEFS){const s=j&&j[d.id];if(!s||typeof s!=='object')continue;if(typeof s.on==='boolean')out[d.id].on=s.on;
+  for(const [k,,min,max] of d.ctl)if(typeof s[k]==='number'&&isFinite(s[k]))out[d.id][k]=clamp(s[k],min,max)}
+ if(j&&j.drive&&TYPES.includes(j.drive.type))out.drive.type=j.drive.type;return out}
+function localTone(text){const t=text.toLowerCase(),tweak=/\b(more|less|add|remove|without|no|bit|slightly)\b/.test(t),p=tweak?JSON.parse(JSON.stringify(P)):BASE();let hit=0;
+ const D=(type,gain,tone)=>{p.drive={on:true,type,gain,tone,level:.7}};
+ const R=[
+  [/metal|heavy|djent|thrash|high.?gain|brutal/,()=>{D('distortion',.92,.6);p.eq={on:true,bass:5,mid:-5,treble:4}}],
+  [/punk|rock|crunch|grunge/,()=>{if(!p.drive.on)D('distortion',.6,.6)}],
+  [/blues|overdrive|warm|classic|tube|screamer/,()=>{D('overdrive',.45,.5);p.eq={on:true,bass:1,mid:4,treble:0}}],
+  [/fuzz|stoner|doom|psychedelic/,()=>D('fuzz',.8,.45)],
+  [/clean|jazz|funk|sparkl|glass|acoustic/,()=>{p.drive.on=false;p.comp={on:true,amount:.5}}],
+  [/funk|bright|sparkl/,()=>{p.eq={on:true,bass:-2,mid:-1,treble:5};p.cab.bright=.8}],
+  [/jazz|dark|mellow|smooth/,()=>{p.eq={on:true,bass:2,mid:1,treble:-6};p.cab.bright=.25}],
+  [/ambient|shoegaze|dream|space|atmospher|ethereal|post.?rock|wash/,()=>{p.reverb={on:true,size:.9,mix:.55};p.delay={on:true,time:480,feedback:.55,mix:.4}}],
+  [/reverb|hall|church|cathedral|room|spring|surf/,()=>{if(!p.reverb.on)p.reverb={on:true,size:/hall|church|cathedral/.test(t)?.85:.45,mix:.35}}],
+  [/delay|echo|repeat/,()=>{if(!p.delay.on)p.delay={on:true,time:380,feedback:.4,mix:.35}}],
+  [/slapback|rockabilly|country/,()=>{p.delay={on:true,time:110,feedback:.1,mix:.4}}],
+  [/chorus|80s|eighties|shimmer|lush/,()=>{p.chorus={on:true,rate:.8,depth:.5,mix:.6}}],
+  [/tremolo|surf|vintage|wobble|pulse/,()=>{p.trem={on:true,rate:6,depth:.6}}],
+  [/lead|solo|sustain|singing/,()=>{p.comp={on:true,amount:.6};if(!p.delay.on)p.delay={on:true,time:420,feedback:.3,mix:.22}}],
+  [/compress|squash|tight|punchy/,()=>{p.comp={on:true,amount:.7}}]];
+ for(const [re,fn] of R)if(re.test(t)){fn();hit++}
+ const m=t.match(/\b(more|less|no|without|remove)\s+(?:the\s+)?(reverb|delay|echo|chorus|gain|distortion|drive|tremolo|bass|treble|mids?)/);
+ if(m){hit++;const up=m[1]==='more',off=!up&&m[1]!=='less',k=m[2],adj=(o,key,step,min,max)=>{o.on=!off;o[key]=clamp(o[key]+(up?step:-step),min,max)};
+  if(k==='reverb')adj(p.reverb,'mix',.2,0,1);else if(k==='delay'||k==='echo')adj(p.delay,'mix',.2,0,1);else if(k==='chorus')adj(p.chorus,'mix',.2,0,1);
+  else if(k==='tremolo')adj(p.trem,'depth',.2,0,1);else if(/gain|distortion|drive/.test(k))adj(p.drive,'gain',.2,0,1);
+  else{p.eq.on=true;const key=k==='bass'?'bass':k==='treble'?'treble':'mid';p.eq[key]=off?-12:clamp(p.eq[key]+(up?4:-4),-12,12)}}
+ return hit?p:null}
+let sample=null;
+async function generate(){const text=$('prompt').value.trim();if(!text){say('Type a tone first, for example "heavy metal rhythm".');return}
+ const btn=$('gen');btn.disabled=true;btn.textContent='Dialing in…';let done=false;
+ if(sample){try{
+   const ask='You set the pedals on a virtual guitar pedalboard. Reply with ONLY one JSON object, no prose. Shape and ranges: '+
+   '{"name":"tone name, max 4 words","note":"one short sentence on what you set and why","comp":{"on":bool,"amount":0-1},"drive":{"on":bool,"type":"overdrive|distortion|fuzz","gain":0-1,"tone":0-1,"level":0-1},'+
+   '"eq":{"on":bool,"bass":-12..12,"mid":-12..12,"treble":-12..12},"cab":{"on":bool,"bright":0-1},"chorus":{"on":bool,"rate":0.1-5,"depth":0-1,"mix":0-1},'+
+   '"trem":{"on":bool,"rate":1-12,"depth":0-1},"delay":{"on":bool,"time":40-900,"feedback":0-0.9,"mix":0-1},"reverb":{"on":bool,"size":0-1,"mix":0-1},"lt25amp":"the Fender Mustang LT25 amp model that fits this tone best, exactly one of: '+AMPS.join(', ')+'"}. '+
+   'Keep cab on for any driven tone. If the request is a tweak (more, less, add, remove), start from the current settings; otherwise design the tone from scratch. '+
+   'Current settings: '+JSON.stringify(P)+'. Tone request: '+JSON.stringify(text);
+   const r=await sample(ask,{modelTier:'default'}),m=r.text.match(/\{[\s\S]*\}/),j=JSON.parse(m[0]);
+   P=sanitize(j);ampHint=AMPS.includes(j.lt25amp)?j.lt25amp:null;setTone(String(j.name||'Custom tone').slice(0,40),String(j.note||'').slice(0,220));done=true}
+  catch(e){if(e&&e.code==='not_granted')sample=null}}
+ if(!done){const p=localTone(text);
+  if(p){P=p;ampHint=null;setTone(text.slice(0,40),'Set from keywords in your description. Fine-tune the pedals below.')}
+  else say('That tone was not recognised. Try words like blues, metal, clean, fuzz, ambient, surf or 80s chorus.')}
+ syncUI();changed();btn.disabled=false;btn.textContent='Generate effects'}
+
+/* ---------- boot ---------- */
+function start(saved){buildBoard();
+ if(saved&&saved.P)P=sanitize(saved.P);if(saved&&AMPS.includes(saved.ampHint))ampHint=saved.ampHint;if(saved&&saved.prompt)$('prompt').value=saved.prompt;
+ syncUI();renderLT();buffer=demoRiff();draw();
+ $('ltCopy').onclick=async()=>{try{await navigator.clipboard.writeText(ltText());say('LT25 preset copied.')}catch(e){say('Copy was blocked. Read the preset from the panel instead.')}};
+ for(const c of ['Warm blues lead','Heavy metal rhythm','Clean funk sparkle','Dreamy ambient wash','Vintage fuzz','Surf tremolo with spring reverb','80s chorus clean']){
+  const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=c;b.onclick=()=>{$('prompt').value=c;generate()};$('chips').append(b)}
+ $('gen').onclick=generate;$('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();generate()}};
+ $('play').onclick=play;$('bypass').onclick=()=>setBypass(!bypass);$('export').onclick=exportWav;$('live').onclick=toggleLive;
+ $('reset').onclick=()=>{P=BASE();ampHint=null;syncUI();changed();setTone('Clean start','Only the cab is on. Type a tone above or flip pedals yourself.')};
+ $('demo').onclick=()=>{stop();buffer=demoRiff();$('srcName').textContent='Demo riff (synthesized plucked guitar)';draw()};
+ $('file').onchange=e=>loadFile(e.target.files[0]);
+ addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
+ addEventListener('resize',()=>{if(!active())draw()});
+ const cl=window.claude;
+ if(cl&&cl.use){cl.use('downloads').then(d=>downloads=d).catch(()=>{});cl.use('sample').then(s=>sample=s).catch(()=>{})}
+ if(cl&&cl.hot&&cl.hot.snapshot)cl.hot.snapshot(()=>({P,ampHint,prompt:$('prompt').value}));
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data||{});
+</script>
+</body>
+</html>
