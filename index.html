@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guitar tone bench</title>
-<meta name="claude:search" content="A guitar effects generator styled as a pedalboard. Describe a tone in words or upload a guitar recording, and it sets up compressor, drive, EQ, cab, chorus, tremolo, delay and reverb pedals that you can tweak, audition and export as an MP3 file. Also known as a virtual pedalboard, amp simulator or multi-effects processor. It also translates each tone into a Fender Mustang LT25 preset: amp model, knob values and one effect per slot.">
+<meta name="claude:search" content="A guitar effects generator styled as a pedalboard. Describe a tone in words or upload a guitar recording, and it sets up compressor, drive, EQ, cab, chorus, tremolo, delay and reverb pedals that you can tweak, audition and export as an MP3 file. It can also analyze a recording and estimate the settings behind its tone. Also known as a virtual pedalboard, amp simulator or multi-effects processor. It also translates each tone into a Fender Mustang LT25 preset: amp model, knob values and one effect per slot.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -40,7 +40,7 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
 .btn.primary{background:var(--amber);border-color:var(--amber);color:#1a1205;font-weight:600}
 .btn[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
 .btn:disabled{opacity:.5;cursor:default}
-#file{position:absolute;opacity:0;width:1px;height:1px}
+#file,#ref{position:absolute;opacity:0;width:1px;height:1px}
 #srcName{color:var(--dim);min-width:0;overflow-wrap:anywhere}
 #prompt{flex:1 1 320px;min-width:0;background:#14151a;border:1px solid var(--line);border-radius:8px;padding:10px 12px;resize:vertical;min-height:44px}
 .chips{margin-top:10px}
@@ -53,12 +53,16 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
 #result{width:100%;margin-top:10px}
 </style>
 <section class="card" aria-labelledby="h-tone">
-  <h2 id="h-tone">1. Describe the tone</h2>
+  <h2 id="h-tone">1. Choose the tone: describe it or match a recording</h2>
   <div class="row">
     <textarea id="prompt" rows="1" placeholder="e.g. warm blues lead with a little slapback echo" aria-label="Tone description"></textarea>
     <button class="btn primary" id="gen" type="button">Generate effects</button>
   </div>
   <div class="row chips" id="chips"></div>
+  <div class="row" style="margin-top:14px">
+    <label class="btn" for="ref">Analyze a recording</label><input id="ref" type="file" accept="audio/*">
+    <span style="color:var(--dim);font-size:13px;flex:1 1 260px">Upload a clip of the guitar sound you want to copy. The pedals and the LT25 preset are set from what it hears.</span>
+  </div>
   <p id="tone" aria-live="polite"><b>Clean start</b> Only the cab is on. Type a tone above or flip pedals yourself.</p>
 </section>
 
@@ -83,7 +87,7 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
 <section class="card" aria-labelledby="h-src">
   <h2 id="h-src">3. Guitar signal</h2>
   <div class="row">
-    <label class="btn" for="file">Upload audio</label><input id="file" type="file" accept="audio/*">
+    <label class="btn" for="file">Upload my guitar</label><input id="file" type="file" accept="audio/*">
     <button class="btn" id="demo" type="button">Use demo riff</button>
     <button class="btn" id="live" type="button" aria-pressed="false">Live input</button>
     <span id="srcName">Demo riff (synthesized plucked guitar)</span>
@@ -95,7 +99,7 @@ header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
     <button class="btn" id="export" type="button">Export MP3</button>
     <button class="btn" id="reset" type="button">Reset pedals</button>
   </div>
-  <p id="status" aria-live="polite">Drop an audio file anywhere on the page to load it.</p>
+  <p id="status" aria-live="polite">Drop a dry guitar recording anywhere on the page to play it through the pedals.</p>
   <audio id="result" controls hidden></audio>
 </section>
 
@@ -264,7 +268,7 @@ async function toggleLive(){if(liveNode){stopLive();say('Live input stopped.');r
   say('Live input is on. Use headphones to avoid feedback.');draw()}
  catch(e){stopLive();say('Live input is not available in this view. Upload a recording instead.')}}
 async function loadFile(f){if(!f)return;say('Loading '+f.name+'…');
- try{ensureCtx();const b=await ctx.decodeAudioData(await f.arrayBuffer());stop();buffer=b;$('srcName').textContent=f.name+' ('+b.duration.toFixed(1)+' s)';say('Loaded. Press Play to hear it through the pedals.');draw()}
+ try{ensureCtx();const b=await ctx.decodeAudioData(await f.arrayBuffer());stop();buffer=b;$('srcName').textContent=f.name+' ('+b.duration.toFixed(1)+' s)';say('Loaded as the guitar signal. Press Play to hear it through the pedals. To copy the tone of a recording, use Analyze a recording in step 1.');draw()}
  catch(e){say('That file could not be read as audio. Try an MP3 or WAV file.')}}
 function draw(){cancelAnimationFrame(raf);const c=$('scope'),r=devicePixelRatio||1,w=c.width=c.clientWidth*r,h=c.height=c.clientHeight*r,g=c.getContext('2d');
  g.strokeStyle='#ffb23e';g.lineWidth=1.5*r;g.beginPath();
@@ -352,6 +356,53 @@ async function generate(){const text=$('prompt').value.trim();if(!text){say('Typ
   else say('That tone was not recognised. Try words like blues, metal, clean, fuzz, ambient, surf or 80s chorus.')}
  syncUI();changed();btn.disabled=false;btn.textContent='Generate effects'}
 
+/* ---------- analyze a reference recording: estimate pedal settings from loudness and frequency balance ---------- */
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const x=i+k,y=x+len/2,tr=re[y]*cr-im[y]*ci,ti=re[y]*ci+im[y]*cr;re[y]=re[x]-tr;im[y]=im[x]-ti;re[x]+=tr;im[x]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+function analyze(b){const sr=b.sampleRate,n=Math.min(b.length,sr*45),C=b.numberOfChannels,x=new Float32Array(n);
+ for(let c=0;c<C;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/C}
+ const hop=Math.round(sr/100),F=Math.floor(n/hop),env=new Float32Array(F);let peak=0,maxE=0;
+ for(let f=0;f<F;f++){let q=0;for(let i=f*hop;i<(f+1)*hop;i++){q+=x[i]*x[i];const a=Math.abs(x[i]);if(a>peak)peak=a}env[f]=Math.sqrt(q/hop);if(env[f]>maxE)maxE=env[f]}
+ let act=0,sq=0,first=-1,last=0;for(let f=0;f<F;f++)if(env[f]>maxE*.1){act++;sq+=env[f]*env[f];if(first<0)first=f;last=f}
+ if(maxE<1e-4||act<100)return null;
+ const crest=20*Math.log10(peak/Math.sqrt(sq/act));
+ /* average spectrum of the loud parts, in five bands */
+ const N=4096,win=new Float32Array(N);for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/N);
+ const edges=[80,250,700,2000,5000,10000],band=[0,0,0,0,0],re=new Float32Array(N),im=new Float32Array(N),step=Math.max(N,Math.floor(n/300/N)*N);
+ for(let o=0;o+N<=n;o+=step){if(env[Math.min(F-1,Math.floor((o+N/2)/hop))]<maxE*.1)continue;
+  for(let i=0;i<N;i++){re[i]=x[o+i]*win[i];im[i]=0}fft(re,im);
+  for(let k=1;k<N/2;k++){const fr=k*sr/N;if(fr<edges[0]||fr>=edges[5])continue;let bi=0;while(fr>=edges[bi+1])bi++;band[bi]+=re[k]*re[k]+im[k]*im[k]}}
+ const tot=band.reduce((a,v)=>a+v,0)||1,bass=band[0]/tot,mid=(band[1]+band[2])/tot,treb=(band[3]+band[4])/tot;
+ /* drive: distortion squashes peaks and adds highs */
+ const cS=clamp((15-crest)/9,0,1),hS=clamp((treb-.03)/.22,0,1),dr=.4*cS+.6*hS,p=BASE(),heard=[];
+ if(dr<.33){heard.push('a clean tone');if(crest<12){p.comp={on:true,amount:clamp((14-crest)/8,.2,.9)};heard.push('compression')}}
+ else if(crest<7&&treb<.1){p.drive={on:true,type:'fuzz',gain:.8,tone:.4,level:.7};heard.push('thick fuzz')}
+ else if(dr<.52){p.drive={on:true,type:'overdrive',gain:.25+(dr-.33)/.19*.3,tone:.55,level:.7};heard.push('light overdrive')}
+ else{p.drive={on:true,type:'distortion',gain:clamp(.5+(dr-.52)/.4*.45,.5,.95),tone:.6,level:.7};heard.push(dr<.75?'distortion':'heavy distortion')}
+ /* EQ: band shares against a typical guitar balance */
+ const nom=p.drive.on?[.22,.60,.18]:[.30,.62,.08],g=(v,i)=>clamp(Math.round(10*Math.log10(Math.max(v,1e-4)/nom[i])),-6,6),e={on:true,bass:g(bass,0),mid:g(mid,1),treble:g(treb,2)};
+ if(Math.abs(e.bass)>=2||Math.abs(e.mid)>=2||Math.abs(e.treble)>=2){p.eq=e;if(e.mid<=-2)heard.push('scooped mids');else if(e.mid>=2)heard.push('strong mids');if(e.bass>=2)heard.push('heavy bass');else if(e.bass<=-2)heard.push('thin bass');if(e.treble>=2)heard.push('a bright top');else if(e.treble<=-2)heard.push('a dark top')}
+ p.cab.bright=clamp(treb/(nom[2]*2),.2,.9);
+ /* tremolo: steady volume wobble */
+ const m=new Float32Array(Math.max(0,last-first));let ms=0;
+ for(let i=0;i<m.length;i++){let a=0,c=0;for(let j=Math.max(0,i-25);j<Math.min(m.length,i+25);j++){a+=env[first+j];c++}m[i]=env[first+i]/(a/c+1e-9)-1;ms+=m[i]*m[i]}
+ const ac=l=>{let a=0;for(let i=0;i+l<m.length;i++)a+=m[i]*m[i+l];return a/(ms||1)};let bl=0,br=0;
+ for(let l=8;l<=35;l++){const r=ac(l);if(r>br){br=r;bl=l}}
+ const sd=Math.sqrt(ms/(m.length||1));
+ if(m.length>300&&br>.7&&ac(bl*2)>.6&&sd>.15){p.trem={on:true,rate:clamp(100/bl,1,12),depth:clamp(sd*2.2,.3,1)};heard.push('tremolo near '+(100/bl).toFixed(1)+' Hz')}
+ /* ambience: stereo spread and how long the sound rings after the last loud part */
+ let sw=0;if(C>1){const L=b.getChannelData(0),R=b.getChannelData(1);let sm=0,ss=0;for(let i=0;i<n;i+=4){const a=L[i]+R[i],d=L[i]-R[i];sm+=a*a;ss+=d*d}sw=ss/(sm||1)}
+ let lf=0;for(let f=0;f<F;f++)if(env[f]>maxE*.5)lf=f;let tf=lf;while(tf<F&&env[tf]>maxE*.03)tf++;
+ const tail=(tf-lf)/100,amb=clamp(sw*6,0,1)*.6+(tf<F?clamp((tail-.8)/3,0,1)*.4:0);
+ if(amb>.25){p.reverb={on:true,size:clamp(.3+amb*.5,0,1),mix:clamp(.15+amb*.3,0,1)};heard.push(amb>.6?'a lot of ambience':'some ambience')}
+ return{P:p,heard,f:{crest,bass,mid,treb,dr,sw,tail}}}
+async function analyzeFile(f){if(!f)return;say('Analyzing '+f.name+'…');
+ try{ensureCtx();const r=analyze(await ctx.decodeAudioData(await f.arrayBuffer()));
+  if(!r)say('That clip is too quiet or too short to analyze. Use at least 2 seconds of guitar.');
+  else{P=r.P;ampHint=null;syncUI();changed();setTone('Matched: '+f.name.slice(0,30),'Heard '+r.heard.join(', ')+'. This is an estimate from loudness and frequency balance. Delay and chorus are not detected, so add them by ear.');say('Analysis done. Press Play to hear these settings on the guitar signal.')}}
+ catch(e){say('That file could not be read as audio. Try an MP3 or WAV file.')}
+ $('ref').value=''}
+
 /* ---------- boot ---------- */
 function start(saved){buildBoard();
  if(saved&&saved.P)P=sanitize(saved.P);if(saved&&AMPS.includes(saved.ampHint))ampHint=saved.ampHint;if(saved&&saved.prompt)$('prompt').value=saved.prompt;
@@ -363,7 +414,7 @@ function start(saved){buildBoard();
  $('play').onclick=play;$('bypass').onclick=()=>setBypass(!bypass);$('export').onclick=exportWav;$('live').onclick=toggleLive;
  $('reset').onclick=()=>{P=BASE();ampHint=null;syncUI();changed();setTone('Clean start','Only the cab is on. Type a tone above or flip pedals yourself.')};
  $('demo').onclick=()=>{stop();buffer=demoRiff();$('srcName').textContent='Demo riff (synthesized plucked guitar)';draw()};
- $('file').onchange=e=>loadFile(e.target.files[0]);
+ $('file').onchange=e=>loadFile(e.target.files[0]);$('ref').onchange=e=>analyzeFile(e.target.files[0]);
  addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
  addEventListener('resize',()=>{if(!active())draw()});
  const cl=window.claude;
